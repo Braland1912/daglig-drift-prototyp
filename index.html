@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daglig Drift – Prototyp</title>
+
+  <!-- Tailwind (Play CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Inter font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Babel (transpilerar JSX i webbläsaren) -->
+  <script src="https://unpkg.com/@babel/standalone@7.25.6/babel.min.js"></script>
+
+  <!-- React + lucide-react via ESM import map -->
+  <script type="importmap">
+  {
+    "imports": {
+      "react": "https://esm.sh/react@18.3.1",
+      "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+      "lucide-react": "https://esm.sh/lucide-react@0.462.0?deps=react@18.3.1"
+    }
+  }
+  </script>
+
+  <style>
+    html, body { margin: 0; background: #e2e8f0; }
+    * { font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel" data-type="module" data-presets="react">
+import React, { useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Sun, Inbox, MessageSquare, CalendarDays, CheckCircle2, Wrench, Building2,
+  ListChecks, RefreshCw, Flag, MapPin, Clock, ChevronDown, ArrowUp, ArrowDown,
+  Info, MessageCircle, X, Globe, AlertTriangle, Users, CircleDashed, Zap, Calendar,
+} from "lucide-react";
+
+// ---- i18n ----
+const T = {
+  sv: {
+    app: "Daglig Drift", week: "V. 7", range: "9–13 feb",
+    tabs: { today: "Idag", inbox: "Inkorg", msg: "Meddelanden" },
+    today: "Idag", thisWeek: "Den här veckan", finished: "Avslutad",
+    overview: "Dagens översikt", totalTasks: "uppgifter totalt",
+    urgent: "brådskande", urgentSub: "Kräver omedelbar åtgärd",
+    min: "Min inkorg", grupp: "Gruppinkorg", otil: "Ej tilldelad",
+    open: "Öppna", openInfo: "Öppna info", accept: "Acceptera",
+    toToday: "Till idag", toWeek: "Denna vecka", markDone: "Markera klar",
+    openErrand: "Öppna ärende", messages: "Meddelanden",
+    location: "Plats", booked: "Bokad tid", executor: "Utförare", resource: "Resurs",
+    priority: "Prioritet", status: "Status", desc: "Beskrivning", checklists: "Checklistor inkluderade",
+    types: { felanmalan: "Felanmälan", besiktning: "Besiktning", arende: "Ärende", rond: "Rond" },
+    catFel: "Felmeddelanden", catAr: "Ärenden", catBes: "Besiktningar", catRon: "Ronder",
+    toastAccept: "Jobb accepterat – lagt på Idag", toastDone: "Markerat som klart",
+    emptyMsg: "Inga olästa meddelanden", noDay: "Inget bokat datum", deviations: "aktiva avvikelser",
+    statusOpen: "Öppen",
+  },
+  en: {
+    app: "Daily operations", week: "W. 7", range: "9–13 Feb",
+    tabs: { today: "Today", inbox: "Inbox", msg: "Messages" },
+    today: "Today", thisWeek: "This week", finished: "Finished",
+    overview: "Today's overview", totalTasks: "tasks total",
+    urgent: "urgent", urgentSub: "Needs immediate action",
+    min: "My inbox", grupp: "Group inbox", otil: "Unassigned",
+    open: "Open", openInfo: "Open info", accept: "Accept",
+    toToday: "To today", toWeek: "This week", markDone: "Mark done",
+    openErrand: "Open errand", messages: "Messages",
+    location: "Location", booked: "Booked time", executor: "Executor", resource: "Resource",
+    priority: "Priority", status: "Status", desc: "Description", checklists: "Checklists included",
+    types: { felanmalan: "Fault report", besiktning: "Inspection", arende: "Errand", rond: "Round" },
+    catFel: "Fault reports", catAr: "Errands", catBes: "Inspections", catRon: "Rounds",
+    toastAccept: "Job accepted – added to Today", toastDone: "Marked as done",
+    emptyMsg: "No unread messages", noDay: "No booked date", deviations: "active deviations",
+    statusOpen: "Open",
+  },
+};
+
+// type meta: edge + icon colors (Tailwind core classes)
+const TYPE = {
+  felanmalan: { Icon: Wrench, edge: "bg-red-600", ic: "text-red-600" },
+  besiktning: { Icon: Building2, edge: "bg-blue-600", ic: "text-blue-600" },
+  arende: { Icon: ListChecks, edge: "bg-amber-500", ic: "text-amber-600" },
+  rond: { Icon: RefreshCw, edge: "bg-purple-600", ic: "text-purple-600" },
+};
+
+let _id = 0;
+const J = (o) => ({ id: ++_id, ...o });
+
+const INITIAL = [
+  // ---- TODAY ----
+  J({ bucket: "today", type: "felanmalan", title: "884 Bostad – Trasig dörr", time: "07:30", loc: "Riverside Tower, Gatans gata", desc: "Dörren går inte att låsa. Karmen är skev.", prio: 2 }),
+  J({ bucket: "today", type: "besiktning", title: "Besiktning – Lägenhet 302", time: "14:00", loc: "Tower B, Lägenhet 302", desc: "Inplanerad årlig besiktning av bostadsenheten med alla installationer.", dev: 0 }),
+  J({ bucket: "today", type: "arende", title: "Ärende 1234 – Ventilationsfilter", time: "", loc: "Kvarteret Björken, Block B, Space 201", desc: "Byt igensatt AHU-filter på 2:a våningen. Hyresgäst rapporterar sämre luftkvalitet.", prio: 2 }),
+  J({ bucket: "today", type: "felanmalan", title: "Vattenläcka – Lägenhet 205", time: "", loc: "Street 4, Building", desc: "Vatten droppar från taket i badrummet. Hyresgäst rapporterar att det startade igår kväll.", prio: 1 }),
+  J({ bucket: "today", type: "rond", title: "Morgonrond – Fastighet A", time: "06:30", loc: "Building Complex A", desc: "Daglig tillsyn av allmänna utrymmen och teknikrum.", checklist: true }),
+  // ---- THIS WEEK ----
+  J({ bucket: "week", day: "ONS 11 FEB", type: "felanmalan", title: "Stopp i avlopp – Lägenhet 410", time: "11:30", loc: "Street 2, Building", desc: "Hyresgäst rapporterar långsamt avlopp i köket.", prio: 2 }),
+  J({ bucket: "week", day: "TOR 12 FEB", type: "besiktning", title: "Utflyttningsbesiktning – Lgh 118", time: "10:00", loc: "Kvarteret Björken, Lägenhet 118", desc: "Besiktning inför utflytt. Kontrollera ytskikt och installationer.", dev: 0 }),
+  J({ bucket: "week", day: "TOR 12 FEB", type: "arende", title: "Ärende 1290 – Byte av lampor", time: "", loc: "Garage, plan -1", desc: "Byt trasiga armaturer i garageplan -1.", prio: 2 }),
+  J({ bucket: "week", day: "FRE 13 FEB", type: "rond", title: "Veckorond – Fastighet C", time: "08:00", loc: "Building Complex C", desc: "Veckotillsyn enligt checklista.", checklist: true }),
+  // ---- INBOX: MIN ----
+  J({ bucket: "min", type: "felanmalan", title: "Trasig armatur – Trapphus", time: "11:30", date: "tis 10 feb", loc: "Street 2, building, property", desc: "Lysrör blinkar i trapphus plan 3.", prio: 2 }),
+  J({ bucket: "min", type: "besiktning", title: "Exempelbesiktning", time: "", loc: "Adress street X, property", desc: "Besiktning utan bokat datum – välj dag.", dev: 2 }),
+  // ---- INBOX: GRUPP ----
+  J({ bucket: "grupp", type: "felanmalan", title: "Klottersanering – Entré", time: "8:30", date: "ons 11 feb", loc: "Street 2, building, property", desc: "Klotter på fasad vid huvudentré.", prio: 2 }),
+  J({ bucket: "grupp", type: "besiktning", title: "Brandtillsyn – Källare", time: "11:30", date: "ons 11 feb", loc: "Adress street X, property", desc: "Återkommande brandtillsyn av källarutrymmen.", dev: 0 }),
+  // ---- INBOX: OTILLDELAD ----
+  J({ bucket: "otil", type: "arende", title: "Ärende 1305 – Byte filter", time: "", loc: "Property, building, room", desc: "Filterbyte ventilation, ej tilldelad utförare.", prio: 2 }),
+  J({ bucket: "otil", type: "felanmalan", title: "Ramp lös – Lastkaj", time: "", loc: "Street 2, building", desc: "Lös kant på lastkaj, säkerhetsrisk.", prio: 1 }),
+];
+
+const MESSAGES = [
+  { id: 1, who: "Anna (hyresgäst)", job: "Vattenläcka – Lägenhet 205", text: "Det droppar fortfarande, kan ni komma idag?", time: "08:12" },
+  { id: 2, who: "Arbetsledare", job: "884 Bostad – Trasig dörr", text: "Prioritera den här först imorgon bitti.", time: "Igår" },
+  { id: 3, who: "Förvaltare", job: "Utflyttningsbesiktning – Lgh 118", text: "Nyckel finns i nyckelskåp B.", time: "Igår" },
+];
+
+const WEEK_DAYS = ["TIS 10 FEB", "ONS 11 FEB", "TOR 12 FEB", "FRE 13 FEB"];
+
+function App() {
+  const [lang, setLang] = useState("sv");
+  const [tab, setTab] = useState("today");
+  const [jobs, setJobs] = useState(INITIAL);
+  const [open, setOpen] = useState({ overview: true, today: true, week: true, finished: false, min: true, grupp: false, otil: false });
+  const [sel, setSel] = useState(null);
+  const [toast, setToast] = useState(null);
+  const t = T[lang];
+
+  const inBucket = (b) => jobs.filter((j) => j.bucket === b);
+  const count = (b) => inBucket(b).length;
+  const inboxTotal = count("min") + count("grupp") + count("otil");
+
+  const flash = (msg) => { setToast(msg); setTimeout(() => setToast(null), 1900); };
+  const toggle = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+
+  const setBucket = (id, bucket, extra = {}) =>
+    setJobs((js) => js.map((j) => (j.id === id ? { ...j, bucket, ...extra } : j)));
+
+  const accept = (j) => { setBucket(j.id, "today"); setSel(null); flash(t.toastAccept); };
+  const toToday = (j) => { setBucket(j.id, "today"); setSel(null); flash(t.toastAccept); };
+  const toWeek = (j) => { setBucket(j.id, "week", { day: j.day || "ONS 11 FEB" }); setSel(null); flash(lang === "sv" ? "Lagt på Denna vecka" : "Added to This week"); };
+  const markDone = (j) => { setBucket(j.id, "done"); setSel(null); flash(t.toastDone); };
+
+  const move = (j, dir) => setJobs((js) => {
+    const arr = [...js];
+    const sameGroup = (x) => x.bucket === j.bucket && (j.bucket !== "week" || x.day === j.day);
+    const idxs = arr.map((x, i) => (sameGroup(x) ? i : -1)).filter((i) => i >= 0);
+    const pos = idxs.indexOf(arr.findIndex((x) => x.id === j.id));
+    const swap = pos + dir;
+    if (swap < 0 || swap >= idxs.length) return js;
+    const a = idxs[pos], b = idxs[swap];
+    [arr[a], arr[b]] = [arr[b], arr[a]];
+    return arr;
+  });
+
+  // overview counts (today)
+  const td = inBucket("today");
+  const cat = (type) => td.filter((j) => j.type === type).length;
+  const urgent = td.filter((j) => j.prio === 1).length;
+
+  const PrioFlag = ({ p }) => (
+    <span className="inline-flex items-center gap-1 text-xs font-medium" style={{ color: p === 1 ? "#dc2626" : "#d97706" }}>
+      <Flag size={13} className={p === 1 ? "fill-red-600 text-red-600" : "fill-amber-500 text-amber-500"} />
+      {t.priority} {p}
+    </span>
+  );
+
+  const Btn = ({ icon: Ic, children, onClick, solid }) => (
+    <button onClick={onClick}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition active:scale-[0.98] ${solid ? "bg-teal-600 text-white hover:bg-teal-700" : "border border-teal-600 text-teal-700 hover:bg-teal-50"}`}>
+      {Ic && <Ic size={15} />}{children}
+    </button>
+  );
+
+  function Card({ j, ctx }) {
+    const m = TYPE[j.type];
+    const Ic = m.Icon;
+    return (
+      <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <span className={`absolute left-0 top-0 h-full w-1.5 ${m.edge}`} />
+        <div className="p-3 pl-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2">
+              <Ic size={16} className={`mt-0.5 shrink-0 ${m.ic}`} />
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t.types[j.type]}</p>
+                <p className="text-[15px] font-semibold leading-tight text-slate-800">{j.title}</p>
+              </div>
+            </div>
+            {(j.time || j.date) && (
+              <div className="flex shrink-0 items-center gap-1 text-xs text-slate-500">
+                {j.date && <span>{j.date}</span>}
+                {j.time && <><Clock size={12} />{j.time}</>}
+              </div>
+            )}
+          </div>
+          <div className="mt-1.5 flex items-start gap-1 text-xs text-slate-500">
+            <MapPin size={13} className="mt-0.5 shrink-0" /><span>{j.loc}</span>
+          </div>
+          {j.desc && <p className="mt-1 line-clamp-2 text-[13px] text-slate-600">{j.desc}</p>}
+          {j.checklist && <p className="mt-1 text-[13px] text-slate-500">{t.checklists}</p>}
+          {typeof j.dev === "number" && <p className="mt-1 text-[13px] text-slate-500">{j.dev} {t.deviations}</p>}
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <Btn icon={Info} onClick={() => setSel(j)}>{t.openInfo}</Btn>
+            {ctx === "inbox" && (j.date
+              ? <Btn icon={Calendar} solid onClick={() => accept(j)}>{t.accept}</Btn>
+              : <><Btn icon={Sun} onClick={() => toToday(j)}>{t.toToday}</Btn><Btn icon={CalendarDays} onClick={() => toWeek(j)}>{t.toWeek}</Btn></>)}
+            {(ctx === "today" || ctx === "week") && (
+              <div className="ml-auto flex items-center gap-1">
+                {ctx === "week" && <Btn icon={Sun} onClick={() => toToday(j)}>{t.toToday}</Btn>}
+                <button onClick={() => move(j, -1)} className="rounded-lg border border-teal-600 p-1.5 text-teal-700 hover:bg-teal-50"><ArrowUp size={15} /></button>
+                <button onClick={() => move(j, 1)} className="rounded-lg border border-teal-600 p-1.5 text-teal-700 hover:bg-teal-50"><ArrowDown size={15} /></button>
+              </div>
+            )}
+          </div>
+          {j.prio && <div className="mt-2"><PrioFlag p={j.prio} /></div>}
+        </div>
+      </div>
+    );
+  }
+
+  const Section = ({ k, icon: Ic, label, n, pill, children }) => (
+    <div className="mb-2.5">
+      <button onClick={() => toggle(k)}
+        className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-sm">
+        <span className="flex items-center gap-2.5">
+          <Ic size={18} className={pill.icon} />
+          <span className="text-[15px] font-semibold text-slate-800">{label}</span>
+          <span className="rounded-full px-2 py-0.5 text-xs font-bold text-white" style={{ background: pill.bg }}>{n}</span>
+        </span>
+        <ChevronDown size={18} className={`text-slate-400 transition ${open[k] ? "" : "-rotate-90"}`} />
+      </button>
+      {open[k] && <div className="mt-2 space-y-2">{children}</div>}
+    </div>
+  );
+
+  const DayGroup = ({ day }) => {
+    const items = inBucket("week").filter((j) => j.day === day);
+    if (!items.length) return null;
+    return (
+      <div>
+        <p className="px-1 pb-1.5 pt-1 text-[11px] font-bold tracking-wide text-slate-400">{day}</p>
+        <div className="space-y-2">{items.map((j) => <Card key={j.id} j={j} ctx="week" />)}</div>
+      </div>
+    );
+  };
+
+  const OverviewCard = ({ icon: Ic, n, label, bg, ic }) => (
+    <div className="rounded-xl p-3" style={{ background: bg }}>
+      <Ic size={16} className={ic} />
+      <p className="mt-1 text-2xl font-bold text-slate-800">{n}</p>
+      <p className="text-[11px] text-slate-500">{label}</p>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen items-start justify-center bg-slate-200 p-4 font-sans" style={{ fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}>
+      <div className="relative flex h-[840px] w-full max-w-[430px] flex-col overflow-hidden rounded-[28px] border border-slate-300 bg-slate-50 shadow-2xl">
+        {/* Header */}
+        <div className="shrink-0 border-b border-slate-200 bg-white px-4 pb-3 pt-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600"><Zap size={17} className="text-white" /></span>
+              <div>
+                <p className="text-[15px] font-bold leading-none text-slate-800">{t.app}</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">{t.week} · {t.range}</p>
+              </div>
+            </div>
+            <button onClick={() => setLang(lang === "sv" ? "en" : "sv")}
+              className="flex items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-50">
+              <Globe size={13} />{lang.toUpperCase()}
+            </button>
+          </div>
+          {/* Tabs */}
+          <div className="mt-3 flex gap-1.5 rounded-xl bg-slate-100 p-1">
+            {[["today", Sun, t.tabs.today, null], ["inbox", Inbox, t.tabs.inbox, inboxTotal], ["msg", MessageSquare, t.tabs.msg, MESSAGES.length]].map(([k, Ic, label, badge]) => (
+              <button key={k} onClick={() => setTab(k)}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-semibold transition ${tab === k ? "bg-white text-teal-700 shadow-sm ring-1 ring-teal-200" : "text-slate-500"}`}>
+                <Ic size={15} />{label}
+                {badge != null && <span className="rounded-full bg-teal-600 px-1.5 text-[10px] font-bold text-white">{badge}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Scroll area */}
+        <div className="flex-1 overflow-y-auto px-3.5 py-3.5">
+          {tab === "today" && (
+            <>
+              {/* Overview */}
+              <div className="mb-2.5">
+                <button onClick={() => toggle("overview")} className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-sm">
+                  <span className="flex items-center gap-2">
+                    <span className="text-[15px] font-semibold text-slate-800">{t.overview}</span>
+                    <span className="text-xs text-slate-400">{td.length} {t.totalTasks}</span>
+                  </span>
+                  <ChevronDown size={18} className={`text-slate-400 transition ${open.overview ? "" : "-rotate-90"}`} />
+                </button>
+                {open.overview && (
+                  <div className="mt-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <OverviewCard icon={AlertTriangle} n={cat("felanmalan")} label={t.catFel} bg="#fef2f2" ic="text-red-500" />
+                      <OverviewCard icon={ListChecks} n={cat("arende")} label={t.catAr} bg="#fffbeb" ic="text-amber-500" />
+                      <OverviewCard icon={Building2} n={cat("besiktning")} label={t.catBes} bg="#eff6ff" ic="text-blue-500" />
+                      <OverviewCard icon={RefreshCw} n={cat("rond")} label={t.catRon} bg="#faf5ff" ic="text-purple-500" />
+                    </div>
+                    {urgent > 0 && (
+                      <div className="mt-2 flex items-center gap-2 rounded-xl px-3 py-2.5" style={{ background: "#fef2f2" }}>
+                        <AlertTriangle size={18} className="text-red-500" />
+                        <div><p className="text-sm font-bold text-slate-800">{urgent} {t.urgent}</p><p className="text-[11px] text-slate-500">{t.urgentSub}</p></div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <Section k="today" icon={Sun} label={t.today} n={count("today")} pill={{ bg: "#0f766e", icon: "text-teal-600" }}>
+                {inBucket("today").map((j) => <Card key={j.id} j={j} ctx="today" />)}
+              </Section>
+
+              <Section k="week" icon={CalendarDays} label={t.thisWeek} n={count("week")} pill={{ bg: "#1d4ed8", icon: "text-blue-600" }}>
+                {WEEK_DAYS.map((d) => <DayGroup key={d} day={d} />)}
+              </Section>
+
+              <Section k="finished" icon={CheckCircle2} label={t.finished} n={count("done")} pill={{ bg: "#16a34a", icon: "text-green-600" }}>
+                {inBucket("done").length === 0
+                  ? <p className="px-1 py-2 text-sm text-slate-400">—</p>
+                  : inBucket("done").map((j) => (
+                    <div key={j.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-500 shadow-sm">
+                      <CheckCircle2 size={16} className="text-green-600" /><span className="line-through">{j.title}</span>
+                    </div>
+                  ))}
+              </Section>
+            </>
+          )}
+
+          {tab === "inbox" && (
+            <>
+              <Section k="min" icon={Inbox} label={t.min} n={count("min")} pill={{ bg: "#ea580c", icon: "text-orange-500" }}>
+                {inBucket("min").map((j) => <Card key={j.id} j={j} ctx="inbox" />)}
+              </Section>
+              <Section k="grupp" icon={Users} label={t.grupp} n={count("grupp")} pill={{ bg: "#ea580c", icon: "text-orange-500" }}>
+                {inBucket("grupp").map((j) => <Card key={j.id} j={j} ctx="inbox" />)}
+              </Section>
+              <Section k="otil" icon={CircleDashed} label={t.otil} n={count("otil")} pill={{ bg: "#ea580c", icon: "text-orange-500" }}>
+                {inBucket("otil").map((j) => <Card key={j.id} j={j} ctx="inbox" />)}
+              </Section>
+            </>
+          )}
+
+          {tab === "msg" && (
+            <div className="space-y-2">
+              {MESSAGES.map((m) => (
+                <div key={m.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-slate-800">{m.who}</p>
+                    <span className="text-[11px] text-slate-400">{m.time}</span>
+                  </div>
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-teal-700"><MessageCircle size={11} />{m.job}</p>
+                  <p className="mt-1 text-[13px] text-slate-600">{m.text}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Detail bottom-sheet */}
+        {sel && (
+          <>
+            <div className="absolute inset-0 z-10 bg-black/30" onClick={() => setSel(null)} />
+            <div className="absolute inset-x-0 bottom-0 z-20 max-h-[82%] overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl">
+              <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" />
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  {(() => { const M = TYPE[sel.type]; const Ic = M.Icon; return <Ic size={20} className={M.ic} />; })()}
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t.types[sel.type]}</p>
+                    <p className="text-lg font-bold leading-tight text-slate-800">{sel.title}</p>
+                  </div>
+                </div>
+                <button onClick={() => setSel(null)} className="rounded-full p-1 text-slate-400 hover:bg-slate-100"><X size={20} /></button>
+              </div>
+
+              {sel.prio && <div className="mt-3"><PrioFlag p={sel.prio} /></div>}
+              {sel.desc && <p className="mt-3 text-sm leading-relaxed text-slate-600">{sel.desc}</p>}
+
+              <dl className="mt-4 space-y-3 border-t border-slate-100 pt-4 text-sm">
+                <Row icon={MapPin} label={t.location} value={sel.loc} />
+                {(sel.time || sel.date) && <Row icon={Clock} label={t.booked} value={`${sel.date ? sel.date + " " : ""}${sel.time || ""}`} />}
+                <Row icon={Info} label={t.status} value={t.statusOpen} />
+              </dl>
+
+              <div className="mt-5 flex flex-col gap-2">
+                <button onClick={() => markDone(sel)} className="w-full rounded-xl bg-teal-600 py-3 text-sm font-semibold text-white hover:bg-teal-700">{t.markDone}</button>
+                <button onClick={() => setSel(null)} className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"><MessageCircle size={15} />{t.messages}</button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Toast */}
+        {toast && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center">
+            <div className="flex items-center gap-2 rounded-full bg-slate-800 px-4 py-2.5 text-sm font-medium text-white shadow-lg">
+              <CheckCircle2 size={16} className="text-green-400" />{toast}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Row({ icon: Ic, label, value }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <Ic size={16} className="mt-0.5 shrink-0 text-slate-400" />
+      <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</dt><dd className="text-slate-700">{value}</dd></div>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
